@@ -1,0 +1,49 @@
+NEW SYNTAX AND CODE LOG
+========================
+
+New C++ / OpenGL syntax added while completing the project:
+
+- std::vector<Entity>, std::string, and range-independent size_t loops:
+  used for obstacle and collectible item lists.
+- Entity struct:
+  stores position, speed, size, kind, and active state.
+- va_list / vsnprintf:
+  used to format text for the OpenGL HUD.
+- fmod(), fabs(), cos(), sin():
+  used for repeating road sections, collisions, and circles.
+- srand() / rand() / time():
+  used to generate randomized lanes and obstacle speeds.
+- GLUT_DOUBLE:
+  double buffering prevents flickering and display tearing.
+- glutSwapBuffers():
+  swaps the completed frame with the visible frame.
+- glutKeyboardUpFunc():
+  detects released W, S and prevents sticky movement.
+- glutSpecialUpFunc():
+  detects released arrow keys.
+- glutTimerFunc() updates:
+  the game loop runs through timer callbacks at approximately 60 FPS.
+- GL_POLYGON loops:
+  used to draw smooth circles and hearts.
+- glPushMatrix(), glPopMatrix(), glTranslatef(), glScalef():
+  used to place and scale houses, trees, hearts and vehicles.
+- glRasterPos2f(), glutBitmapCharacter(), GLUT_BITMAP_* fonts:
+  used for the in-game HUD and game-over screen.
+- Rectangle-based overlap detection:
+  compares player and entity positions to detect collisions.
+- Zone-based scenery selection:
+  the scrolling world changes between a detailed town, village, dense forest,
+  and river crossing as world progress advances.
+- Procedural city facades:
+  building proportions, floor/window grids, balconies, storefront bands,
+  roof shapes, and colors create distinct blocks without image assets.
+- Layered bridge rendering:
+  the river is drawn behind a continuous road deck, with parapets, posts,
+  lane markings, water highlights, and a moving sailboat.
+- State variables:
+  gameOver, invulnerableFrames, accelerating, braking, and pressed keys
+  keep keyboard and collision behavior stable.
+
+The original usable repository was used for the C++/OpenGL/GLUT base,
+orthographic setup, road/vehicle theme, car rendering ideas, life
+collection concept, and keyboard-driven 2D game structure.
