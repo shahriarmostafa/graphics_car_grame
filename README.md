@@ -1,5 +1,5 @@
 
-# Rural Road Racer
+# Road Racer
 
 Rural Road Racer is a 2D car driving game developed using C++ and OpenGL. The game features a rural and urban driving environment with houses, buildings, village centers, roadside shops, bridges, rivers, lakes, forests, grasslands, and mountains.
 
