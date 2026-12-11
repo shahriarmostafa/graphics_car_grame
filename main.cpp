@@ -1,11 +1,12 @@
-#include <windows.h> // NEW: Available in the usable repository for Windows builds.
+// NEW CODE: This file is the revised game. All code is new or adapted unless
+// a block is explicitly marked REUSED; see NEW_SYNTAX.txt for provenance.
+#include <windows.h> // Windows/GLUT setup from the usable repository.
 #include <GL/glut.h>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <string>
 #include <vector>
 
 // NEW CODE: A compact state-driven game loop replaces the prototype's
@@ -24,23 +25,34 @@ struct Entity {
     bool active;
 };
 
-static float roadOffset = 0.0f;
-static float sceneryOffset = 0.0f;
 static float boatOffset = 0.0f;
+static float turbineAngle = 0.0f;
+static float rainOffset = 0.0f;
 static float worldProgress = 0.0f;
 static float carX = 400.0f;
-static float carSpeed = 0.0f;
+static float carY = 100.0f;
+static const float regularSpeed = 6.0f;
+static float carSpeed = regularSpeed;
 static float distanceTravelled = 0.0f;
 static int score = 0;
+static int bonusScore = 0;
 static int lives = 3;
 static bool gameOver = false;
+static bool paused = false;
+static bool nightMode = false;
+static bool spacePressed = false;
+static bool nightKeyPressed = false;
 static bool leftPressed = false;
 static bool rightPressed = false;
-static bool accelerating = false;
-static bool braking = false;
+static bool upPressed = false;
+static bool downPressed = false;
 static int invulnerableFrames = 0;
+static int rainFrames = 0;
+static int nitroFrames = 0;
+static float obstacleTravel = 0.0f, lifeTravel = 0.0f, nitroTravel = 0.0f;
 static std::vector<Entity> obstacles;
 static std::vector<Entity> livesItems;
+static std::vector<Entity> nitroItems;
 
 static float randomFloat(float low, float high)
 {
@@ -101,132 +113,118 @@ static void drawHeart(float cx, float cy, float size)
 {
     glPushMatrix();
     glTranslatef(cx, cy, 0.0f);
-    glScalef(size, size, 1.0f);
+    glScalef(size, size, 1.0f); // NEW: scale the original heart for this projection.
+    // REUSED: the two heart halves and their vertices come from health() in
+    // usable_repo/main.cpp; the color is supplied by the caller.
     glBegin(GL_POLYGON);
-    glVertex2f(0.0f, -0.35f);
-    glVertex2f(-0.45f, 0.05f);
-    glVertex2f(-0.30f, 0.40f);
-    glVertex2f(0.0f, 0.22f);
-    glVertex2f(0.30f, 0.40f);
-    glVertex2f(0.45f, 0.05f);
+    glVertex2f(0,0.5f); glVertex2f(0.1248f,0.5541f);
+    glVertex2f(0.2434f,0.5333f); glVertex2f(0.3162f,0.4397f);
+    glVertex2f(0.3162f,0.3273f); glVertex2f(0.2704f,0.2296f);
+    glVertex2f(0.1914f,0.1318f); glVertex2f(0.1144f,0.0444f);
+    glVertex2f(0,-0.0388f);
+    glEnd();
+    glBegin(GL_POLYGON);
+    glVertex2f(0,0.5f); glVertex2f(-0.1248f,0.5541f);
+    glVertex2f(-0.2434f,0.5333f); glVertex2f(-0.3162f,0.4397f);
+    glVertex2f(-0.3162f,0.3273f); glVertex2f(-0.2704f,0.2296f);
+    glVertex2f(-0.1914f,0.1318f); glVertex2f(-0.1144f,0.0444f);
+    glVertex2f(0,-0.0388f);
     glEnd();
     glPopMatrix();
 }
 
 static void drawHouse(float x, float y, float scale)
 {
+    // NEW: Map the original normalized house coordinates into world pixels.
     glPushMatrix();
-    glTranslatef(x, y, 0.0f);
-    glScalef(scale, scale, 1.0f);
-    glColor3f(0.82f, 0.65f, 0.38f);
-    drawQuad(-34.0f, 0.0f, 34.0f, 50.0f);
-    glColor3f(0.62f, 0.19f, 0.16f);
-    drawTriangle(-42.0f, 50.0f, 42.0f, 50.0f, 0.0f, 86.0f);
-    glColor3f(0.31f, 0.16f, 0.10f);
-    drawQuad(-8.0f, 0.0f, 8.0f, 28.0f);
-    glColor3f(0.45f, 0.82f, 1.0f);
-    drawQuad(-26.0f, 30.0f, -12.0f, 44.0f);
-    drawQuad(12.0f, 30.0f, 26.0f, 44.0f);
-    glPopMatrix();
-}
+    glTranslatef(x + 430.0f * scale, y + 230.0f * scale, 0.0f);
+    glScalef(500.0f * scale, 500.0f * scale, 1.0f);
+    // REUSED: house faces, roof, door and window from Home() in usable_repo.
+    //// Building
 
-static void drawCityBuilding(float x, float y, float width, float height,
-                             float red, float green, float blue, int style)
-{
+    //1ST HOUSE
+    //1st
     glPushMatrix();
-    glTranslatef(x, y, 0.0f);
-
-    // NEW CODE: Facade colors, side faces, window grids, balconies and roof
-    // details create several recognizable town-building silhouettes.
-    glColor3f(red * 0.72f, green * 0.72f, blue * 0.72f);
-    drawQuad(-width * 0.5f, 0.0f, -width * 0.5f + 12.0f, height);
-    glColor3f(red, green, blue);
-    drawQuad(-width * 0.5f + 12.0f, 0.0f, width * 0.5f, height);
-
-    if (style == 0) {
-        glColor3f(0.55f, 0.18f, 0.13f);
-        drawQuad(-width * 0.5f + 7.0f, height, width * 0.5f, height + 12.0f);
-    } else if (style == 1) {
-        glColor3f(0.78f, 0.68f, 0.46f);
-        drawQuad(-width * 0.5f + 12.0f, height, width * 0.5f, height + 7.0f);
-        glColor3f(0.40f, 0.35f, 0.30f);
-        drawQuad(-5.0f, height + 7.0f, 5.0f, height + 20.0f);
-    } else {
-        glColor3f(0.34f, 0.38f, 0.48f);
-        drawQuad(-width * 0.5f + 12.0f, height, width * 0.5f, height + 9.0f);
-        glColor3f(0.72f, 0.30f, 0.12f);
-        drawQuad(-width * 0.5f + 12.0f, height * 0.28f,
-                 width * 0.5f, height * 0.40f);
-    }
-
-    int rows = static_cast<int>(height / 28.0f);
-    int columns = static_cast<int>(width / 22.0f);
-    for (int row = 0; row < rows; ++row) {
-        for (int column = 0; column < columns; ++column) {
-            float wx = -width * 0.5f + 18.0f + column * 22.0f;
-            float wy = 14.0f + row * 28.0f;
-            glColor3f(0.17f, 0.27f, 0.34f);
-            drawQuad(wx - 1.0f, wy - 1.0f, wx + 12.0f, wy + 15.0f);
-            glColor3f(0.94f, 0.79f, 0.43f);
-            drawQuad(wx, wy, wx + 10.0f, wy + 13.0f);
-            if (style == 1) {
-                glColor3f(red * 0.70f, green * 0.70f, blue * 0.70f);
-                drawQuad(wx - 3.0f, wy - 3.0f, wx + 13.0f, wy);
-            }
-        }
-    }
-    glPopMatrix();
-}
-
-static void drawBridge(float phase)
-{
-    // The river is behind the road; the roadway itself stays unobstructed.
-    glColor3f(0.10f, 0.47f, 0.70f);
-    drawQuad(0.0f, 285.0f, 800.0f, 455.0f);
-    glColor3f(0.16f, 0.59f, 0.77f);
-    for (float y = 295.0f; y < 455.0f; y += 24.0f) {
-        float shift = fmod(phase * 2.0f + y, 95.0f);
-        drawQuad(18.0f + shift, y, 65.0f + shift, y + 3.0f);
-        drawQuad(480.0f + shift, y + 9.0f, 535.0f + shift, y + 12.0f);
-    }
-
-    glColor3f(0.32f, 0.33f, 0.35f);
-    drawQuad(270.0f, 285.0f, 530.0f, 455.0f);
-    glColor3f(0.96f, 0.79f, 0.20f);
-    for (float y = 285.0f + fmod(phase, 110.0f); y < 455.0f; y += 110.0f)
-        drawQuad(396.0f, y, 404.0f, y + 55.0f);
-
-    // Stone abutments and metal side rails frame the crossing.
-    glColor3f(0.47f, 0.43f, 0.37f);
-    drawQuad(248.0f, 285.0f, 270.0f, 455.0f);
-    drawQuad(530.0f, 285.0f, 552.0f, 455.0f);
-    glColor3f(0.78f, 0.72f, 0.59f);
-    drawQuad(258.0f, 285.0f, 263.0f, 455.0f);
-    drawQuad(537.0f, 285.0f, 542.0f, 455.0f);
-
-    glColor3f(0.86f, 0.82f, 0.72f);
-    for (float y = 295.0f + fmod(phase, 36.0f); y < 455.0f; y += 36.0f) {
-        drawQuad(253.0f, y, 267.0f, y + 5.0f);
-        drawQuad(533.0f, y, 547.0f, y + 5.0f);
-    }
-
-    glColor3f(0.91f, 0.91f, 0.86f);
-    drawQuad(270.0f, 285.0f, 278.0f, 455.0f);
-    drawQuad(522.0f, 285.0f, 530.0f, 455.0f);
-
-    glPushMatrix();
-    glTranslatef(155.0f + boatOffset, 365.0f, 0.0f);
-    glColor3f(0.40f, 0.20f, 0.10f);
-    drawTriangle(-40.0f, 0.0f, 42.0f, 0.0f, 27.0f, -17.0f);
-    glColor3f(0.55f, 0.27f, 0.10f);
-    drawQuad(-32.0f, -4.0f, 32.0f, 8.0f);
-    glColor3f(0.94f, 0.91f, 0.76f);
-    drawTriangle(-3.0f, 8.0f, -3.0f, 47.0f, 29.0f, 15.0f);
-    glColor3f(0.34f, 0.22f, 0.13f);
-    glBegin(GL_LINES);
-    glVertex2f(-3.0f, 8.0f);
-    glVertex2f(-3.0f, 49.0f);
+    glBegin(GL_QUADS);
+    glColor3f(0.501f,0.0f,.0f);
+    glVertex2f(-.9f,-0.32f);
+    glVertex2f(-.88f,-0.38f);
+    glVertex2f(-.78f,-.38f);
+    glVertex2f(-.82f,-.32f);
     glEnd();
+
+
+    glBegin(GL_QUADS);//2nd with door
+    glColor3f(0.556f,0.737f,.556f);
+    glVertex2f(-.8f,-.46f);
+    glVertex2f(-.88f,-0.46f);
+    glVertex2f(-.88f,-.38f);
+    glVertex2f(-.8f,-.38f);
+    glEnd();
+
+
+    glBegin(GL_POLYGON);//3rd with window
+    glColor3f(0.180f,0.542f,.341f);
+    glVertex2f(-.88f,-0.38f);
+    glVertex2f(-.94f,-.38f);
+    glVertex2f(-.94f,-.46f);
+    glVertex2f(-.88f,-.48f);
+    glEnd();
+
+
+    glBegin(GL_QUADS);//4 th
+    glColor3f(0.501f,0.0f,.0f);
+    glVertex2f(-.92f,-0.32f);
+    glVertex2f(-.96f,-.38f);
+    glVertex2f(-.94f,-.38f);
+    glVertex2f(-.9f,-.32f);
+    glEnd();
+
+
+    glBegin(GL_QUADS);//5 th
+    glColor3f(0.0f,0.0f,0.0f);
+    glVertex2f(-.88f,-0.48f);
+    glVertex2f(-.8f,-.48f);
+    glVertex2f(-.8f,-.46f);
+    glVertex2f(-.88f,-.46f);
+    glEnd();
+
+
+    glBegin(GL_QUADS); //6th
+    glColor3f(0.0f,0.0f,0.0f);
+    glVertex2f(-.94f,-0.44f);
+    glVertex2f(-.94f,-.46f);
+    glVertex2f(-.88f,-.48f);
+    glVertex2f(-.88f,-.46f);
+    glEnd();
+
+    glBegin(GL_QUADS);//DOOR
+    glColor3f(1.f,1.f,1.f);
+    glVertex2f(-.845f,-0.41f);
+    glVertex2f(-.845f,-.46f);
+    glVertex2f(-.825f,-.46f);
+    glVertex2f(-.825f,-.41f);
+    glEnd();
+
+
+    glBegin(GL_QUADS);//window
+    glColor3f(0.0f,0.0f,1.0f);
+    glVertex2f(-.9f,-0.4f);
+    glVertex2f(-.92f,-.4f);
+    glVertex2f(-.92f,-.42f);
+    glVertex2f(-.9f,-.42f);
+    glEnd();
+
+
+    glBegin(GL_TRIANGLES);
+    glColor3f(0.180f,0.542f,.341f);
+    glVertex2f(-.88f,-0.38f);
+    glVertex2f(-.94f,-.38f);
+    glVertex2f(-.9f,-.32f);
+
+    glEnd();
+	glPopMatrix();
+    // NEW: restore the world transformation for subsequent objects.
     glPopMatrix();
 }
 
@@ -255,105 +253,382 @@ static void drawMountain(float x, float baseY, float height, float width)
                  x, baseY + height);
 }
 
-static void drawRoad()
+static void drawLake(float x, float y, float scale)
 {
-    glClearColor(0.45f, 0.78f, 0.36f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glPushMatrix();
+    glTranslatef(x, y, 0.0f);
+    glScalef(1.65f * scale, 0.58f * scale, 1.0f);
+    glColor3f(0.68f, 0.66f, 0.39f);
+    drawCircle(0.0f, 0.0f, 44.0f);
+    glColor3f(0.10f, 0.48f, 0.72f);
+    drawCircle(0.0f, 0.0f, 36.0f);
+    glColor3f(0.60f, 0.87f, 0.91f);
+    drawQuad(-26.0f, 1.0f, -8.0f, 3.0f);
+    drawQuad(8.0f, -5.0f, 23.0f, -3.0f);
+    glPopMatrix();
+}
 
-    // Distant mountains and sky.
-    glColor3f(0.72f, 0.88f, 0.95f);
-    drawQuad(0.0f, 430.0f, 800.0f, 600.0f);
-    drawMountain(105.0f, 420.0f, 150.0f, 135.0f);
-    drawMountain(260.0f, 420.0f, 185.0f, 145.0f);
-    drawMountain(470.0f, 420.0f, 165.0f, 130.0f);
-    drawMountain(685.0f, 420.0f, 190.0f, 155.0f);
+static void drawTurbine(float x, float baseY, float scale)
+{
+    const float towerHeight = 125.0f * scale;
+    const float bladeLength = 29.0f * scale;
 
-    // Scene zones repeat in a clear order: town, village, forest, riverside.
-    const int zone = static_cast<int>(worldProgress / 2200.0f) % 4;
-    glColor3f(zone == 2 ? 0.25f : 0.36f,
-              zone == 2 ? 0.54f : 0.68f,
-              zone == 2 ? 0.24f : 0.29f);
-    drawQuad(0.0f, 0.0f, 270.0f, 600.0f);
-    drawQuad(530.0f, 0.0f, 800.0f, 600.0f);
+    glPushMatrix();
+    glTranslatef(x, baseY, 0.0f);
+    glColor3f(0.62f, 0.65f, 0.66f);
+    glBegin(GL_QUADS);
+    glVertex2f(-5.0f * scale, 0.0f);
+    glVertex2f(5.0f * scale, 0.0f);
+    glVertex2f(2.0f * scale, towerHeight);
+    glVertex2f(-2.0f * scale, towerHeight);
+    glEnd();
 
-    // Continuous roadway with a distinct surface in the bridge district.
-    glColor3f(0.34f, 0.34f, 0.37f);
-    drawQuad(270.0f, 0.0f, 530.0f, 600.0f);
-    glColor3f(0.91f, 0.91f, 0.86f);
-    drawQuad(270.0f, 0.0f, 278.0f, 600.0f);
-    drawQuad(522.0f, 0.0f, 530.0f, 600.0f);
+    glPushMatrix();
+    glTranslatef(0.0f, towerHeight, 0.0f);
+    glRotatef(turbineAngle, 0.0f, 0.0f, 1.0f);
+    glColor3f(0.92f, 0.94f, 0.92f);
+    glLineWidth(4.0f * scale);
+    glBegin(GL_LINES);
+    glVertex2f(-bladeLength, 0.0f); glVertex2f(bladeLength, 0.0f);
+    glVertex2f(0.0f, -bladeLength); glVertex2f(0.0f, bladeLength);
+    glEnd();
+    glLineWidth(1.0f);
+    glColor3f(0.35f, 0.39f, 0.40f);
+    drawCircle(0.0f, 0.0f, 5.0f * scale);
+    glPopMatrix();
+    glPopMatrix();
+}
 
-    glColor3f(1.0f, 0.82f, 0.20f);
-    for (float y = -80.0f + roadOffset; y < 620.0f; y += 110.0f)
-        drawQuad(396.0f, y, 404.0f, y + 55.0f);
+static void drawStreetLight(float x, float baseY, bool facesRight, bool lit)
+{
+    const float topY = baseY + 76.0f;
+    const float lampX = x + (facesRight ? 14.0f : -14.0f);
 
-    // Far urban skyline appears as a continuous row on the outskirts of town.
-    if (zone == 0) {
-        glColor3f(0.55f, 0.62f, 0.65f);
-        drawQuad(0.0f, 425.0f, 800.0f, 500.0f);
-        drawCityBuilding(62.0f, 415.0f, 90.0f, 138.0f, 0.73f, 0.69f, 0.58f, 0);
-        drawCityBuilding(160.0f, 405.0f, 86.0f, 175.0f, 0.70f, 0.76f, 0.78f, 2);
-        drawCityBuilding(640.0f, 410.0f, 94.0f, 160.0f, 0.79f, 0.65f, 0.48f, 1);
-        drawCityBuilding(746.0f, 400.0f, 88.0f, 190.0f, 0.68f, 0.73f, 0.76f, 2);
+    glColor3f(0.48f, 0.53f, 0.64f);
+    drawQuad(x - 2.0f, baseY, x + 2.0f, topY);
+    drawQuad(facesRight ? x : lampX, topY - 4.0f,
+             facesRight ? lampX : x, topY);
 
-        for (float y = -180.0f + sceneryOffset; y < 620.0f; y += 240.0f) {
-            drawCityBuilding(75.0f, y, 100.0f, 145.0f, 0.77f, 0.69f, 0.53f, 0);
-            drawCityBuilding(170.0f, y + 70.0f, 80.0f, 116.0f, 0.76f, 0.78f, 0.70f, 1);
-            drawCityBuilding(625.0f, y + 20.0f, 96.0f, 157.0f, 0.69f, 0.76f, 0.79f, 2);
-            drawCityBuilding(730.0f, y + 95.0f, 86.0f, 126.0f, 0.79f, 0.62f, 0.48f, 0);
-        }
-    } else if (zone == 1) {
-        for (float y = -100.0f + sceneryOffset; y < 650.0f; y += 170.0f) {
-            drawHouse(205.0f, y, 0.72f);
-            drawHouse(595.0f, y + 55.0f, 0.68f);
-            drawTree(105.0f, y + 25.0f, 0.75f);
-            drawTree(690.0f, y - 15.0f, 0.82f);
-            drawTree(735.0f, y + 65.0f, 0.62f);
-        }
-        glColor3f(0.76f, 0.25f, 0.18f);
-        drawQuad(35.0f, 320.0f + sceneryOffset * 0.1f,
-                 145.0f, 328.0f + sceneryOffset * 0.1f);
-        glColor3f(0.95f, 0.75f, 0.20f);
-        drawQuad(45.0f, 328.0f + sceneryOffset * 0.1f,
-                 135.0f, 370.0f + sceneryOffset * 0.1f);
-    } else if (zone == 2) {
-        for (float y = -100.0f + sceneryOffset; y < 650.0f; y += 105.0f) {
-            drawTree(72.0f, y, 1.18f);
-            drawTree(145.0f, y + 45.0f, 1.0f);
-            drawTree(218.0f, y - 18.0f, 0.88f);
-            drawTree(575.0f, y + 25.0f, 1.02f);
-            drawTree(660.0f, y - 35.0f, 1.18f);
-            drawTree(745.0f, y + 50.0f, 0.96f);
-        }
+    if (lit) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(1.0f, 0.82f, 0.31f, 0.22f);
+        drawCircle(lampX, topY - 5.0f, 19.0f);
+        glDisable(GL_BLEND);
+        glColor3f(1.0f, 0.88f, 0.42f);
     } else {
-        drawBridge(worldProgress);
+        glColor3f(0.52f, 0.58f, 0.60f);
+    }
+    drawQuad(lampX - 5.0f, topY - 8.0f, lampX + 5.0f, topY - 3.0f);
+}
+
+static void drawRain()
+{
+    if (rainFrames <= 0)
+        return;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.72f, 0.84f, 1.0f, 0.68f);
+    glLineWidth(1.5f);
+    glBegin(GL_LINES);
+    for (int x = 12; x < WIDTH; x += 43) {
+        for (int row = 0; row < 12; ++row) {
+            const float y = fmod(row * 55.0f - rainOffset + 660.0f, 660.0f);
+            if (y < 548.0f) {
+                glVertex2f(static_cast<float>(x), y);
+                glVertex2f(static_cast<float>(x - 6), y - 16.0f);
+            }
+        }
+    }
+    glEnd();
+    glLineWidth(1.0f);
+    glDisable(GL_BLEND);
+}
+
+// NEW CODE: The world is divided into continuous 1100-unit sections. Drawing
+// the visible parts of adjacent sections makes transitions scroll past the car.
+static void drawShop(float x, float y)
+{
+    glPushMatrix();
+    glTranslatef(x, y, 0.0f);
+    glColor3f(0.94f, 0.62f, 0.22f); drawQuad(-42, 0, 42, 50);
+    glColor3f(0.16f, 0.58f, 0.62f); drawQuad(-33, 5, 33, 31);
+    glColor3f(0.88f, 0.24f, 0.20f); drawQuad(-47, 38, 47, 49);
+    glColor3f(0.98f, 0.76f, 0.28f);
+    for (int x1 = -42; x1 < 42; x1 += 24) drawQuad(x1, 38, x1 + 12, 49);
+    glColor3f(0.25f, 0.48f, 0.38f); drawQuad(-43, 0, -38, 38); drawQuad(38, 0, 43, 38);
+    glPopMatrix();
+}
+
+static void drawCityStreet(float y)
+{
+    glColor3f(0.78f, 0.77f, 0.72f);
+    drawQuad(0.0f, y - 5.0f, 260.0f, y);
+    drawQuad(540.0f, y - 5.0f, 800.0f, y);
+    drawQuad(0.0f, y + 30.0f, 260.0f, y + 35.0f);
+    drawQuad(540.0f, y + 30.0f, 800.0f, y + 35.0f);
+    glColor3f(0.25f, 0.26f, 0.28f);
+    drawQuad(0.0f, y, 260.0f, y + 30.0f);
+    drawQuad(540.0f, y, 800.0f, y + 30.0f);
+}
+
+static void drawBuilding(float x, float y, float width, float height, int style)
+{
+    static const float wallColors[5][3] = {
+        {0.88f, 0.35f, 0.25f},
+        {0.96f, 0.66f, 0.22f},
+        {0.23f, 0.64f, 0.47f},
+        {0.27f, 0.54f, 0.81f},
+        {0.72f, 0.39f, 0.68f}
+    };
+    static const float roofColors[5][3] = {
+        {0.60f, 0.18f, 0.16f},
+        {0.68f, 0.37f, 0.10f},
+        {0.12f, 0.42f, 0.29f},
+        {0.13f, 0.30f, 0.55f},
+        {0.46f, 0.20f, 0.47f}
+    };
+    const int color = style % 5;
+
+    glPushMatrix();
+    glTranslatef(x, y, 0.0f);
+    glColor3f(wallColors[color][0], wallColors[color][1], wallColors[color][2]);
+    drawQuad(-width * 0.5f, 0.0f, width * 0.5f, height);
+
+    glColor3f(roofColors[color][0], roofColors[color][1], roofColors[color][2]);
+    if (style % 3 == 1) {
+        drawQuad(-width * 0.5f - 4.0f, height - 5.0f,
+                 width * 0.5f + 4.0f, height + 5.0f);
+    } else if (style % 3 == 2) {
+        drawTriangle(-width * 0.5f - 4.0f, height - 3.0f,
+                     width * 0.5f + 4.0f, height - 3.0f,
+                     0.0f, height + 19.0f);
+    } else {
+        drawQuad(-width * 0.5f - 3.0f, height - 5.0f,
+                 width * 0.5f + 3.0f, height + 3.0f);
     }
 
+    const int columns = width > 85.0f ? 3 : 2;
+    const int floors = height > 105.0f ? 3 : 2;
+    const float windowWidth = 12.0f;
+    const float windowHeight = 16.0f;
+    glColor3f(0.28f, 0.81f, 0.88f);
+    for (int floor = 0; floor < floors; ++floor) {
+        const float windowY = 20.0f + floor * 31.0f;
+        for (int column = 0; column < columns; ++column) {
+            const float windowX = -width * 0.5f +
+                (column + 1) * width / (columns + 1);
+            drawQuad(windowX - windowWidth * 0.5f, windowY,
+                     windowX + windowWidth * 0.5f, windowY + windowHeight);
+        }
+    }
+
+    glPopMatrix();
+}
+
+static void drawRoad()
+{
+    if (nightMode)
+        glClearColor(0.025f, 0.04f, 0.10f, 1.0f);
+    else
+        glClearColor(0.43f, 0.68f, 0.32f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    const float sectionLength = 1100.0f;
+    int first = static_cast<int>(worldProgress / sectionLength);
+    // Each section is positioned in world space, not reset at zone changes.
+    for (int section = first; section <= first + 1; ++section) {
+        int zone = section % 5;
+        float base = section * sectionLength - worldProgress;
+        float top = base + sectionLength;
+        const bool cityZone = zone == 0 || zone == 2;
+        if (cityZone)
+            glColor3f(0.48f, 0.49f, 0.50f);
+        else
+            glColor3f(zone == 1 ? 0.22f : 0.43f,
+                      zone == 1 ? 0.47f : 0.68f,
+                      zone == 1 ? 0.22f : 0.32f);
+        drawQuad(0, base, 800, top);
+        if (cityZone) {
+            glColor3f(0.63f, 0.62f, 0.59f);
+            drawQuad(0, base, 250, top);
+            drawQuad(550, base, 800, top);
+            glColor3f(0.80f, 0.78f, 0.72f);
+            drawQuad(250, base, 269, top);
+            drawQuad(531, base, 550, top);
+        }
+        // A river/lake passes under the bridge, including water on both sides.
+        if (zone == 4) {
+            glColor3f(0.13f, 0.48f, 0.68f); drawQuad(0, base + 200, 800, base + 720);
+            glColor3f(0.38f, 0.72f, 0.80f);
+            for (int row = 240; row < 700; row += 65) {
+                drawQuad(35, base + row, 135, base + row + 3);
+                drawQuad(620, base + row + 25, 750, base + row + 28);
+            }
+            float bx = 120.0f + 55.0f * sin(boatOffset * 0.012f);
+            float by = base + 430;
+            glColor3f(0.40f, 0.20f, 0.10f);
+            drawTriangle(bx - 35, by, bx + 35, by, bx + 20, by - 14);
+            glColor3f(0.95f, 0.92f, 0.79f);
+            drawTriangle(bx, by + 4, bx, by + 48, bx + 30, by + 8);
+        }
+        glColor3f(0.31f, 0.32f, 0.34f); drawQuad(270, base, 530, top);
+        glColor3f(0.91f, 0.91f, 0.84f); drawQuad(270, base, 278, top); drawQuad(522, base, 530, top);
+        if (zone == 4) {
+            glColor3f(0.56f, 0.53f, 0.46f);
+            drawQuad(251, base + 200, 269, base + 720); drawQuad(531, base + 200, 549, base + 720);
+            glColor3f(0.87f, 0.82f, 0.70f);
+            for (int y = 205; y < 720; y += 55) {
+                drawQuad(249, base + y, 270, base + y + 6);
+                drawQuad(530, base + y, 551, base + y + 6);
+            }
+        }
+        if (cityZone) {
+            for (int street = 0; street < 3; ++street)
+                drawCityStreet(base + 245.0f + street * 275.0f);
+        }
+        // Objects use the same world coordinates as their section.
+        const int rowCount = cityZone ? 4 : 5;
+        const float rowSpacing = cityZone ? 275.0f : 220.0f;
+        for (int row = 0; row < rowCount; ++row) {
+            float y = base + row * rowSpacing + 35.0f;
+            if (zone == 0) {
+                drawBuilding(45, y, 64, 82, row + section);
+                drawBuilding(125, y, 78, 100, row + section + 1);
+                drawBuilding(205, y, 52, 86, row + section + 2);
+                drawBuilding(595, y, 52, 86, row + section + 2);
+                drawBuilding(675, y, 78, 100, row + section + 1);
+                drawBuilding(755, y, 64, 82, row + section);
+            } else if (zone == 1) {
+                drawTree(65, y, 1.1f); drawTree(160, y + 55, 1.0f);
+                drawTree(225, y - 30, 0.8f); drawTree(585, y + 30, 0.9f);
+                drawTree(675, y - 10, 1.1f); drawTree(750, y + 65, 0.85f);
+                if (row == 2) {
+                    drawHouse(110, y + 100, 0.75f);
+                    drawHouse(690, y + 100, 0.75f);
+                }
+            } else if (zone == 2) {
+                if (row == 2) {
+                    drawBuilding(45, y, 64, 90, row + section);
+                    drawShop(125, y);
+                    drawBuilding(205, y, 52, 82, row + section + 2);
+                    drawBuilding(595, y, 52, 82, row + section + 2);
+                    drawShop(675, y);
+                    drawBuilding(755, y, 64, 90, row + section);
+                } else {
+                    drawBuilding(45, y, 64, 90, row + section);
+                    drawBuilding(125, y, 78, 110, row + section + 1);
+                    drawBuilding(205, y, 52, 82, row + section + 2);
+                    drawBuilding(595, y, 52, 82, row + section + 2);
+                    drawBuilding(675, y, 78, 110, row + section + 1);
+                    drawBuilding(755, y, 64, 90, row + section);
+                }
+            } else if (zone == 3) {
+                if (row == 0 || row == 3) {
+                    const bool lakeOnLeft = (row + section) % 2 == 0;
+                    drawLake(lakeOnLeft ? 120.0f : 680.0f, y + 18.0f,
+                             row == 0 ? 1.35f : 1.45f);
+                    if (lakeOnLeft) {
+                        drawTree(35, y + 5, 0.65f);
+                        drawTree(235, y + 5, 0.65f);
+                    } else {
+                        drawTree(565, y + 5, 0.65f);
+                        drawTree(765, y + 5, 0.65f);
+                    }
+                } else {
+                    const int leftMountainCount = (row + section) % 3 + 1;
+                    const int rightMountainCount = (row + section + 1) % 3 + 1;
+                    if (leftMountainCount == 1) {
+                        drawMountain(130, y + 18, 68, 60);
+                    } else {
+                        drawMountain(55, y, 45, 45);
+                        drawMountain(130, y + 18, 68, 60);
+                        if (leftMountainCount == 3)
+                            drawMountain(215, y + 5, 42, 35);
+                    }
+                    if (rightMountainCount == 1) {
+                        drawMountain(670, y + 18, 68, 60);
+                    } else {
+                        drawMountain(670, y + 18, 68, 60);
+                        drawMountain(745, y, 45, 45);
+                        if (rightMountainCount == 3)
+                            drawMountain(585, y + 5, 42, 35);
+                    }
+                }
+                if (row == 1)
+                    drawTurbine(180, y, 0.9f);
+                else if (row == 4)
+                    drawTurbine(620, y, 1.05f);
+            } else if (row == 0 || row == 4) {
+                drawTree(120, y, 0.9f); drawTree(670, y, 0.9f);
+            }
+        }
+    }
+    glColor3f(1.0f, 0.82f, 0.20f);
+    float stripeOffset = fmod(110.0f - fmod(worldProgress, 110.0f), 110.0f);
+    for (float y = -110.0f + stripeOffset; y < 600.0f; y += 110.0f)
+        drawQuad(396, y, 404, y + 55);
+    if (nightMode || rainFrames > 0) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (nightMode)
+            glColor4f(0.025f, 0.035f, 0.12f, 0.62f);
+        else
+            glColor4f(0.22f, 0.30f, 0.42f, 0.13f);
+        drawQuad(0.0f, 0.0f, 800.0f, 548.0f);
+        glDisable(GL_BLEND);
+    }
+    const float lightOffset = fmod(220.0f - fmod(worldProgress, 220.0f), 220.0f);
+    for (float y = -220.0f + lightOffset; y < 650.0f; y += 220.0f) {
+        drawStreetLight(258.0f, y, true, nightMode);
+        drawStreetLight(542.0f, y, false, nightMode);
+    }
     const float zoneColor[] = {1.0f, 0.95f, 0.76f};
-    const char *zoneName = zone == 0 ? "TOWN DISTRICT" :
-                           zone == 1 ? "VILLAGE ROAD" :
-                           zone == 2 ? "PINE FOREST" : "RIVER BRIDGE";
-    drawText(18.0f, 525.0f, GLUT_BITMAP_HELVETICA_12, zoneName, zoneColor);
+    int zone = static_cast<int>((worldProgress + 100.0f) / sectionLength) % 5;
+    const char *name = zone == 0 ? "SMALL TOWN" : zone == 1 ? "FOREST ROAD" :
+                       zone == 2 ? "CITY BLOCKS" : zone == 3 ? "MOUNTAIN GRASSLAND" :
+                       "RIVER CROSSING";
+    drawText(18, 525, GLUT_BITMAP_HELVETICA_12, name, zoneColor);
 }
 
 static void drawPlayerCar()
 {
     glPushMatrix();
-    glTranslatef(carX, 100.0f, 0.0f);
+    glTranslatef(carX, carY, 0.0f);
 
-    glColor3f(0.08f, 0.20f, 0.62f);
-    drawQuad(-29.0f, -22.0f, 29.0f, 30.0f);
-    glColor3f(0.18f, 0.50f, 0.95f);
-    drawQuad(-24.0f, 28.0f, 24.0f, 48.0f);
-    glColor3f(0.12f, 0.12f, 0.15f);
-    drawQuad(-19.0f, 31.0f, 19.0f, 42.0f);
-    glColor3f(1.0f, 0.95f, 0.65f);
-    drawQuad(-22.0f, -18.0f, -12.0f, -10.0f);
-    drawQuad(12.0f, -18.0f, 22.0f, -10.0f);
+    if (nightMode) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(1.0f, 0.88f, 0.48f, 0.20f);
+        glBegin(GL_TRIANGLES);
+        glVertex2f(-20.0f, 42.0f); glVertex2f(-10.0f, 42.0f); glVertex2f(-28.0f, 205.0f);
+        glVertex2f(-20.0f, 42.0f); glVertex2f(-28.0f, 205.0f); glVertex2f(-65.0f, 205.0f);
+        glVertex2f(10.0f, 42.0f); glVertex2f(20.0f, 42.0f); glVertex2f(28.0f, 205.0f);
+        glVertex2f(20.0f, 42.0f); glVertex2f(65.0f, 205.0f); glVertex2f(28.0f, 205.0f);
+        glEnd();
+        glDisable(GL_BLEND);
+    }
 
-    glColor3f(0.04f, 0.04f, 0.04f);
-    drawCircle(-31.0f, -12.0f, 9.0f);
-    drawCircle(31.0f, -12.0f, 9.0f);
+    // Simple wheels.
+    glColor3f(0.025f, 0.027f, 0.03f);
+    drawQuad(-34,-16,-25,3); drawQuad(25,-16,34,3);
+    drawQuad(-34,26,-25,43); drawQuad(25,26,34,43);
+
+    // Simple rectangular body.
+    glColor3f(0.055f, 0.18f, 0.48f);
+    drawQuad(-24,-25,24,43);
+
+    // Simple roof and windows.
+    glColor3f(0.12f, 0.31f, 0.68f);
+    drawQuad(-18,-12,18,28);
+    glColor3f(0.38f, 0.68f, 0.78f);
+    drawQuad(-14,14,14,27); drawQuad(-14,-8,14,-1);
+
+    // Simple lights.
+    glColor3f(1.0f, 0.98f, nightMode ? 0.76f : 0.64f);
+    drawQuad(-20,36,-10,42); drawQuad(10,36,20,42);
+    glColor3f(0.90f, 0.08f, 0.06f);
+    drawQuad(-23,-24,-11,-20); drawQuad(11,-24,23,-20);
     glPopMatrix();
 }
 
@@ -362,13 +637,29 @@ static void drawObstacle(const Entity &e)
     glPushMatrix();
     glTranslatef(e.x, e.y, 0.0f);
     if (e.kind == 0) {
-        glColor3f(0.75f, 0.12f, 0.10f);
-        drawQuad(-24.0f, -18.0f, 24.0f, 24.0f);
-        glColor3f(0.95f, 0.30f, 0.20f);
-        drawQuad(-18.0f, 22.0f, 18.0f, 38.0f);
-        glColor3f(0.05f, 0.05f, 0.05f);
-        drawCircle(-20.0f, -18.0f, 7.0f);
-        drawCircle(20.0f, -18.0f, 7.0f);
+        // Simple traffic-car body.
+        if (e.x < 350.0f) {
+            glColor3f(0.72f, 0.08f, 0.07f);
+        } else if (e.x > 450.0f) {
+            glColor3f(0.10f, 0.44f, 0.18f);
+        } else {
+            glColor3f(0.72f, 0.46f, 0.08f);
+        }
+        drawQuad(-24,-25,24,43);
+
+        glColor3f(0.025f, 0.027f, 0.03f);
+        drawQuad(-34,-15,-25,-1); drawQuad(25,-15,34,-1);
+        drawQuad(-34,25,-25,39); drawQuad(25,25,34,39);
+
+        glColor3f(0.10f, 0.22f, 0.28f);
+        drawQuad(-16,-10,16,28);
+        glColor3f(0.38f, 0.68f, 0.78f);
+        drawQuad(-12,12,12,24); drawQuad(-12,-7,12,0);
+
+        glColor3f(1.0f, 0.92f, 0.58f);
+        drawQuad(-22,36,-11,41); drawQuad(11,36,22,41);
+        glColor3f(0.90f, 0.05f, 0.04f);
+        drawQuad(-22,-23,-12,-19); drawQuad(12,-23,22,-19);
     } else {
         glColor3f(0.95f, 0.35f, 0.08f);
         drawQuad(-30.0f, -10.0f, 30.0f, 10.0f);
@@ -376,6 +667,23 @@ static void drawObstacle(const Entity &e)
         drawQuad(-24.0f, -8.0f, -10.0f, 8.0f);
         drawQuad(10.0f, -8.0f, 24.0f, 8.0f);
     }
+    glPopMatrix();
+}
+
+static void drawNitroItem(const Entity &e)
+{
+    glPushMatrix();
+    glTranslatef(e.x, e.y, 0.0f);
+    glColor3f(0.10f, 0.32f, 0.82f);
+    drawCircle(0.0f, 0.0f, 22.0f);
+    glColor3f(0.12f, 0.72f, 0.95f);
+    drawCircle(0.0f, 0.0f, 17.0f);
+    glColor3f(1.0f, 0.88f, 0.22f);
+    glBegin(GL_POLYGON);
+    glVertex2f(2.0f, 14.0f); glVertex2f(-8.0f, -1.0f);
+    glVertex2f(-1.0f, -1.0f); glVertex2f(-4.0f, -14.0f);
+    glVertex2f(9.0f, 3.0f); glVertex2f(2.0f, 3.0f);
+    glEnd();
     glPopMatrix();
 }
 
@@ -405,6 +713,19 @@ static void spawnLifeItem()
     livesItems.push_back(e);
 }
 
+static void spawnNitroItem()
+{
+    float lanes[] = {330.0f, 400.0f, 470.0f};
+    Entity e;
+    e.x = lanes[rand() % 3];
+    e.y = 680.0f;
+    e.speed = 1.2f;
+    e.size = 22.0f;
+    e.kind = 3;
+    e.active = true;
+    nitroItems.push_back(e);
+}
+
 static bool overlaps(const Entity &e, float cx, float cy)
 {
     return fabs(e.x - cx) < e.size + 24.0f &&
@@ -414,17 +735,26 @@ static bool overlaps(const Entity &e, float cx, float cy)
 static void resetGame()
 {
     carX = 400.0f;
-    carSpeed = 0.0f;
+    carY = 100.0f;
+    carSpeed = regularSpeed;
     distanceTravelled = 0.0f;
     worldProgress = 0.0f;
-    roadOffset = 0.0f;
-    sceneryOffset = 0.0f;
     boatOffset = 0.0f;
+    turbineAngle = 0.0f;
     score = 0;
+    bonusScore = 0;
     lives = 3;
     gameOver = false;
+    paused = false;
+    spacePressed = false;
+    nightKeyPressed = false;
+    leftPressed = rightPressed = upPressed = downPressed = false;
+    invulnerableFrames = 0;
+    nitroFrames = 0;
+    obstacleTravel = lifeTravel = nitroTravel = 0.0f;
     obstacles.clear();
     livesItems.clear();
+    nitroItems.clear();
 }
 
 static void drawUI()
@@ -441,24 +771,37 @@ static void drawUI()
     drawTextf(170.0f, 568.0f, GLUT_BITMAP_8_BY_13, white,
               "DISTANCE: %.0f m", distanceTravelled);
     drawTextf(350.0f, 568.0f, GLUT_BITMAP_8_BY_13, white,
-              "SPEED: %.0f km/h", carSpeed * 75.0f);
+              "SPEED: %.0f km/h", carSpeed * 15.0f);
+    if (nitroFrames > 0) {
+        const float cyan[] = {0.35f, 0.88f, 1.0f};
+        drawTextf(350.0f, 553.0f, GLUT_BITMAP_8_BY_13, cyan,
+                  "NITRO: %.1f s", nitroFrames / 60.0f);
+    }
 
     glColor3f(0.90f, 0.16f, 0.20f);
     for (int i = 0; i < lives && i < 5; ++i)
-        drawHeart(510.0f + i * 24.0f, 565.0f, 10.0f);
+        drawHeart(510.0f + i * 18.0f, 563.0f, 20.0f);
 
     drawText(610.0f, 568.0f, GLUT_BITMAP_8_BY_13,
-             "W / UP: accelerate", yellow);
+             "ARROWS: move", yellow);
     drawText(610.0f, 553.0f, GLUT_BITMAP_8_BY_13,
-             "LEFT/RIGHT: steer", yellow);
+             "N: day/night", yellow);
+    drawText(610.0f, 538.0f, GLUT_BITMAP_8_BY_13,
+             "SPACE: pause/resume", yellow);
+}
 
-    // NEW SYNTAX: Simple meter built from rectangles.
-    glColor3f(0.26f, 0.28f, 0.34f);
-    drawQuad(690.0f, 574.0f, 790.0f, 586.0f);
-    glColor3f(0.20f, 0.78f, 0.36f);
-    int meter = static_cast<int>(carSpeed / 8.0f * 100.0f);
-    if (meter > 100) meter = 100;
-    drawQuad(690.0f, 574.0f, 690.0f + meter, 586.0f);
+static void drawPaused()
+{
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.03f, 0.05f, 0.10f, 0.82f);
+    drawQuad(220.0f, 210.0f, 580.0f, 390.0f);
+    glDisable(GL_BLEND);
+
+    const float white[] = {1.0f, 1.0f, 1.0f};
+    const float yellow[] = {1.0f, 0.82f, 0.20f};
+    drawText(350.0f, 340.0f, GLUT_BITMAP_TIMES_ROMAN_24, "PAUSED", white);
+    drawText(290.0f, 285.0f, GLUT_BITMAP_HELVETICA_18, "Press SPACE to resume", yellow);
 }
 
 static void drawGameOver()
@@ -488,59 +831,82 @@ static void display()
     for (size_t i = 0; i < livesItems.size(); ++i)
         if (livesItems[i].active) {
             glColor3f(0.95f, 0.13f, 0.20f);
-            drawHeart(livesItems[i].x, livesItems[i].y, 18.0f);
+            drawHeart(livesItems[i].x, livesItems[i].y - 8.0f, 38.0f);
         }
+
+    for (size_t i = 0; i < nitroItems.size(); ++i)
+        if (nitroItems[i].active)
+            drawNitroItem(nitroItems[i]);
 
     if (!gameOver)
         drawPlayerCar();
 
+    drawRain();
     drawUI();
-    if (gameOver)
+    if (paused)
+        drawPaused();
+    else if (gameOver)
         drawGameOver();
 
     glutSwapBuffers();
 }
 
-static void update(int value)
+static void update(int)
 {
-    if (!gameOver) {
-        if (accelerating)
-            carSpeed += 0.12f;
-        else
-            carSpeed -= 0.035f;
-        if (braking)
-            carSpeed -= 0.20f;
+    if (!paused) {
+        turbineAngle += 2.0f;
+        if (turbineAngle >= 360.0f) turbineAngle -= 360.0f;
 
-        if (carSpeed < 0.0f) carSpeed = 0.0f;
-        if (carSpeed > 8.0f) carSpeed = 8.0f;
+        if (rainFrames > 0) {
+            rainFrames--;
+            rainOffset += 8.0f;
+            if (rainOffset >= 55.0f) rainOffset -= 55.0f;
+        } else if (rand() % 2200 == 0) {
+            rainFrames = 480;
+        }
+    }
 
-        if (leftPressed) carX -= 4.0f + carSpeed * 0.12f;
-        if (rightPressed) carX += 4.0f + carSpeed * 0.12f;
+    if (!gameOver && !paused) {
+        if (upPressed) {
+            carSpeed = 9.0f;
+            carY += 2.5f;
+        } else if (downPressed) {
+            carSpeed = 3.0f;
+            carY -= 2.5f;
+        } else {
+            carSpeed = regularSpeed;
+        }
+        if (nitroFrames > 0) {
+            if (!downPressed) carSpeed += 3.0f;
+            nitroFrames--;
+        }
+
+        if (carY < 100.0f) carY = 100.0f;
+        if (carY > 500.0f) carY = 500.0f;
+
+        if (leftPressed) carX -= 4.72f;
+        if (rightPressed) carX += 4.72f;
         if (carX < 300.0f) carX = 300.0f;
         if (carX > 500.0f) carX = 500.0f;
 
-        float progress = 1.0f + carSpeed * 0.45f;
+        float progress = carSpeed * 0.45f;
         worldProgress += progress;
-        roadOffset += progress;
-        sceneryOffset += progress;
         boatOffset += 1.5f;
-        if (roadOffset >= 110.0f) roadOffset -= 110.0f;
-        if (sceneryOffset >= 170.0f) sceneryOffset -= 170.0f;
-        if (boatOffset > 800.0f) boatOffset = -220.0f;
+        if (boatOffset >= 2.0f * PI / 0.012f) boatOffset -= 2.0f * PI / 0.012f;
 
-        distanceTravelled += carSpeed * 0.018f;
-        score += carSpeed > 0.2f ? 1 : 0;
+        // 16 ms timer; displayed speed is km/h, distance is metres.
+        distanceTravelled += carSpeed * 15.0f * 0.016f / 3.6f;
+        score = static_cast<int>(distanceTravelled) + bonusScore;
 
         for (size_t i = 0; i < obstacles.size(); ++i) {
             if (!obstacles[i].active) continue;
             obstacles[i].y -= progress * obstacles[i].speed;
             if (obstacles[i].y < -50.0f)
                 obstacles[i].active = false;
-            if (invulnerableFrames == 0 && overlaps(obstacles[i], carX, 100.0f)) {
+            if (invulnerableFrames == 0 && overlaps(obstacles[i], carX, carY)) {
                 obstacles[i].active = false;
                 lives--;
                 invulnerableFrames = 90;
-                carSpeed *= 0.35f;
                 if (lives <= 0) {
                     lives = 0;
                     gameOver = true;
@@ -553,26 +919,54 @@ static void update(int value)
             livesItems[i].y -= progress * livesItems[i].speed;
             if (livesItems[i].y < -40.0f)
                 livesItems[i].active = false;
-            if (overlaps(livesItems[i], carX, 100.0f)) {
+            if (!gameOver && overlaps(livesItems[i], carX, carY)) {
                 livesItems[i].active = false;
                 if (lives < 5) lives++;
+                bonusScore += 250;
                 score += 250;
+            }
+        }
+
+        for (size_t i = 0; i < nitroItems.size(); ++i) {
+            if (!nitroItems[i].active) continue;
+            nitroItems[i].y -= progress * nitroItems[i].speed;
+            if (nitroItems[i].y < -40.0f)
+                nitroItems[i].active = false;
+            if (!gameOver && overlaps(nitroItems[i], carX, carY)) {
+                nitroItems[i].active = false;
+                nitroFrames = 360;
             }
         }
 
         if (invulnerableFrames > 0) invulnerableFrames--;
 
-        static int obstacleTick = 0;
-        static int lifeTick = 0;
-        obstacleTick++;
-        lifeTick++;
-        if (obstacleTick > 85) {
-            spawnObstacle();
-            obstacleTick = 0;
+        // Reclaim expired objects rather than keeping every object ever spawned.
+        for (size_t i = 0; i < obstacles.size(); ) {
+            if (!obstacles[i].active) obstacles.erase(obstacles.begin() + i);
+            else ++i;
         }
-        if (lifeTick > 420) {
+        for (size_t i = 0; i < livesItems.size(); ) {
+            if (!livesItems[i].active) livesItems.erase(livesItems.begin() + i);
+            else ++i;
+        }
+        for (size_t i = 0; i < nitroItems.size(); ) {
+            if (!nitroItems[i].active) nitroItems.erase(nitroItems.begin() + i);
+            else ++i;
+        }
+        obstacleTravel += progress;
+        lifeTravel += progress;
+        nitroTravel += progress;
+        if (obstacleTravel >= 400.0f) {
+            spawnObstacle();
+            obstacleTravel = 0.0f;
+        }
+        if (lifeTravel >= 1500.0f) {
             spawnLifeItem();
-            lifeTick = 0;
+            lifeTravel = 0.0f;
+        }
+        if (nitroTravel >= 1800.0f) {
+            spawnNitroItem();
+            nitroTravel = 0.0f;
         }
     }
 
@@ -582,10 +976,22 @@ static void update(int value)
 
 static void keyboardDown(unsigned char key, int, int)
 {
-    if (key == 'w' || key == 'W')
-        accelerating = true;
-    if (key == 's' || key == 'S')
-        braking = true;
+    if (key == ' ') {
+        if (!spacePressed) {
+            spacePressed = true;
+            if (!gameOver) {
+                paused = !paused;
+                leftPressed = rightPressed = upPressed = downPressed = false;
+            }
+        }
+        return;
+    }
+    if (key == 'n' || key == 'N') {
+        if (!nightKeyPressed) {
+            nightKeyPressed = true;
+            nightMode = !nightMode;
+        }
+    }
     if ((key == 'r' || key == 'R') && gameOver)
         resetGame();
     if (key == 27)
@@ -594,26 +1000,24 @@ static void keyboardDown(unsigned char key, int, int)
 
 static void keyboardUp(unsigned char key, int, int)
 {
-    if (key == 'w' || key == 'W')
-        accelerating = false;
-    if (key == 's' || key == 'S')
-        braking = false;
+    if (key == ' ') spacePressed = false;
+    if (key == 'n' || key == 'N') nightKeyPressed = false;
 }
 
 static void specialDown(int key, int, int)
 {
     if (key == GLUT_KEY_LEFT) leftPressed = true;
     if (key == GLUT_KEY_RIGHT) rightPressed = true;
-    if (key == GLUT_KEY_UP) accelerating = true;
-    if (key == GLUT_KEY_DOWN) braking = true;
+    if (key == GLUT_KEY_UP) upPressed = true;
+    if (key == GLUT_KEY_DOWN) downPressed = true;
 }
 
 static void specialUp(int key, int, int)
 {
     if (key == GLUT_KEY_LEFT) leftPressed = false;
     if (key == GLUT_KEY_RIGHT) rightPressed = false;
-    if (key == GLUT_KEY_UP) accelerating = false;
-    if (key == GLUT_KEY_DOWN) braking = false;
+    if (key == GLUT_KEY_UP) upPressed = false;
+    if (key == GLUT_KEY_DOWN) downPressed = false;
 }
 
 static void init()
