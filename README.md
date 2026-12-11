@@ -1,6 +1,6 @@
-#  Road Racer
+# Road Master
 
-Rural Road Racer is a 2D car driving game developed using C++ and OpenGL. The game features a rural and urban driving environment with houses, buildings, village centers, roadside shops, bridges, rivers, lakes, forests, grasslands, and mountains.
+Road Master is a 2D car driving game developed using C++ and OpenGL. The game features a rural and urban driving environment with houses, buildings, village centers, roadside shops, bridges, rivers, lakes, forests, grasslands, and mountains.
 
 The player drives along the road, avoids obstacles and other vehicles, collects items, manages fuel, and tries to travel as far as possible while surviving.
 
@@ -34,16 +34,18 @@ The player drives along the road, avoids obstacles and other vehicles, collects 
 - Collect heart items to gain extra lives.
 - Brief invulnerability after each hit.
 - Game Over when all lives are lost or the fuel runs out.
+- The Game Over screen shows the reason: no lives left or out of fuel.
 
 ### Fuel System
 
-- The car starts with a full tank.
+- The car starts with a full tank of 100 fuel units, which lasts about 60 seconds at regular speed.
 - Fuel is consumed continuously while driving.
 - Consumption rises when accelerating (**Up**) and while Nitro is active.
 - Consumption drops when braking (**Down**).
-- Collect fuel canisters on the road to refill the tank.
-- A fuel gauge in the HUD shows the remaining fuel and turns red when the tank is low.
-- When the tank is empty the car stops and the game ends.
+- Collect red fuel canisters on the road to refill the tank (+30 fuel and +50 bonus score each).
+- A fuel gauge in the HUD shows the remaining fuel and changes from green to yellow to red as the tank empties.
+- A "LOW FUEL" warning appears when the tank drops to 25% or below.
+- When the tank is empty the game ends immediately.
 
 ### Score & Game Statistics
 
@@ -67,7 +69,7 @@ The player drives along the road, avoids obstacles and other vehicles, collects 
 | --- | --- |
 | Heart | +1 life (max 5) and +250 bonus score |
 | Nitro | Temporary speed boost (about 6 seconds) |
-| Fuel canister | Refills part of the fuel tank |
+| Fuel canister | Refills 30 fuel units and gives +50 bonus score |
 
 ## Build & Run
 
@@ -78,7 +80,7 @@ The project links `freeglut`, `opengl32` and `glu32`. The matching freeglut runt
 For example, from a MinGW shell with freeglut installed:
 
 ```bash
-g++ -std=c++11 -Wall -Wextra main.cpp -o RuralRoadRacer.exe -lfreeglut -lopengl32 -lglu32
+g++ -std=c++11 -Wall -Wextra main.cpp -o RoadMaster.exe -lfreeglut -lopengl32 -lglu32
 ```
 
 ## Testing
