@@ -49,10 +49,16 @@ static bool downPressed = false;
 static int invulnerableFrames = 0;
 static int rainFrames = 0;
 static int nitroFrames = 0;
-static float obstacleTravel = 0.0f, lifeTravel = 0.0f, nitroTravel = 0.0f;
+static const float maxFuel = 100.0f;
+static const float baseFuelDrain = 0.0267f;
+static const float fuelRefill = 30.0f;
+static float fuel = maxFuel;
+static bool outOfFuel = false;
+static float obstacleTravel = 0.0f, lifeTravel = 0.0f, nitroTravel = 0.0f, fuelTravel = 0.0f;
 static std::vector<Entity> obstacles;
 static std::vector<Entity> livesItems;
 static std::vector<Entity> nitroItems;
+static std::vector<Entity> fuelItems;
 
 static float randomFloat(float low, float high)
 {
@@ -687,6 +693,24 @@ static void drawNitroItem(const Entity &e)
     glPopMatrix();
 }
 
+static void drawFuelItem(const Entity &e)
+{
+    glPushMatrix();
+    glTranslatef(e.x, e.y, 0.0f);
+    glColor3f(0.78f, 0.10f, 0.08f);
+    drawQuad(-14.0f, -18.0f, 14.0f, 14.0f);
+    glColor3f(0.52f, 0.05f, 0.04f);
+    drawQuad(-14.0f, -18.0f, 14.0f, -13.0f);
+    glColor3f(0.20f, 0.20f, 0.22f);
+    drawQuad(-9.0f, 14.0f, -3.0f, 22.0f);
+    drawQuad(-9.0f, 18.0f, 10.0f, 22.0f);
+    glColor3f(0.96f, 0.80f, 0.18f);
+    drawCircle(0.0f, -2.0f, 8.0f);
+    glColor3f(0.78f, 0.10f, 0.08f);
+    drawCircle(0.0f, -2.0f, 4.5f);
+    glPopMatrix();
+}
+
 static void spawnObstacle()
 {
     float lanes[] = {330.0f, 400.0f, 470.0f};
@@ -726,6 +750,19 @@ static void spawnNitroItem()
     nitroItems.push_back(e);
 }
 
+static void spawnFuelItem()
+{
+    float lanes[] = {330.0f, 400.0f, 470.0f};
+    Entity e;
+    e.x = lanes[rand() % 3];
+    e.y = 700.0f;
+    e.speed = 1.2f;
+    e.size = 22.0f;
+    e.kind = 4;
+    e.active = true;
+    fuelItems.push_back(e);
+}
+
 static bool overlaps(const Entity &e, float cx, float cy)
 {
     return fabs(e.x - cx) < e.size + 24.0f &&
@@ -751,10 +788,13 @@ static void resetGame()
     leftPressed = rightPressed = upPressed = downPressed = false;
     invulnerableFrames = 0;
     nitroFrames = 0;
-    obstacleTravel = lifeTravel = nitroTravel = 0.0f;
+    fuel = maxFuel;
+    outOfFuel = false;
+    obstacleTravel = lifeTravel = nitroTravel = fuelTravel = 0.0f;
     obstacles.clear();
     livesItems.clear();
     nitroItems.clear();
+    fuelItems.clear();
 }
 
 static void drawUI()
@@ -766,6 +806,7 @@ static void drawUI()
 
     const float white[] = {1.0f, 1.0f, 1.0f};
     const float yellow[] = {1.0f, 0.82f, 0.20f};
+    const float red[] = {1.0f, 0.30f, 0.26f};
     drawTextf(20.0f, 568.0f, GLUT_BITMAP_8_BY_13, white,
               "SCORE: %d", score);
     drawTextf(170.0f, 568.0f, GLUT_BITMAP_8_BY_13, white,
@@ -777,6 +818,20 @@ static void drawUI()
         drawTextf(350.0f, 553.0f, GLUT_BITMAP_8_BY_13, cyan,
                   "NITRO: %.1f s", nitroFrames / 60.0f);
     }
+
+    drawText(20.0f, 553.0f, GLUT_BITMAP_8_BY_13, "FUEL", white);
+    const float fuelFraction = fuel / maxFuel;
+    glColor3f(0.04f, 0.05f, 0.09f);
+    drawQuad(62.0f, 552.0f, 170.0f, 564.0f);
+    if (fuelFraction > 0.5f)
+        glColor3f(0.25f, 0.80f, 0.30f);
+    else if (fuelFraction > 0.25f)
+        glColor3f(0.95f, 0.78f, 0.20f);
+    else
+        glColor3f(0.90f, 0.15f, 0.15f);
+    drawQuad(64.0f, 554.0f, 64.0f + 104.0f * fuelFraction, 562.0f);
+    if (fuelFraction <= 0.25f && !gameOver)
+        drawText(180.0f, 553.0f, GLUT_BITMAP_8_BY_13, "LOW FUEL", red);
 
     glColor3f(0.90f, 0.16f, 0.20f);
     for (int i = 0; i < lives && i < 5; ++i)
@@ -810,12 +865,19 @@ static void drawGameOver()
     drawQuad(220.0f, 170.0f, 580.0f, 430.0f);
     const float white[] = {1.0f, 1.0f, 1.0f};
     const float yellow[] = {1.0f, 0.82f, 0.20f};
+    const float red[] = {1.0f, 0.30f, 0.26f};
     drawText(330.0f, 380.0f, GLUT_BITMAP_TIMES_ROMAN_24,
              "GAME OVER", white);
     drawTextf(300.0f, 330.0f, GLUT_BITMAP_HELVETICA_18, yellow,
               "Final score: %d", score);
     drawTextf(300.0f, 300.0f, GLUT_BITMAP_HELVETICA_18, yellow,
               "Distance: %.0f m", distanceTravelled);
+    if (outOfFuel)
+        drawText(300.0f, 265.0f, GLUT_BITMAP_HELVETICA_18,
+                 "Reason: out of fuel", red);
+    else
+        drawText(300.0f, 265.0f, GLUT_BITMAP_HELVETICA_18,
+                 "Reason: no lives left", red);
     drawText(285.0f, 225.0f, GLUT_BITMAP_HELVETICA_18,
              "Press R to restart or ESC to exit", white);
 }
@@ -837,6 +899,10 @@ static void display()
     for (size_t i = 0; i < nitroItems.size(); ++i)
         if (nitroItems[i].active)
             drawNitroItem(nitroItems[i]);
+
+    for (size_t i = 0; i < fuelItems.size(); ++i)
+        if (fuelItems[i].active)
+            drawFuelItem(fuelItems[i]);
 
     if (!gameOver)
         drawPlayerCar();
@@ -938,6 +1004,33 @@ static void update(int)
             }
         }
 
+        for (size_t i = 0; i < fuelItems.size(); ++i) {
+            if (!fuelItems[i].active) continue;
+            fuelItems[i].y -= progress * fuelItems[i].speed;
+            if (fuelItems[i].y < -40.0f)
+                fuelItems[i].active = false;
+            if (!gameOver && overlaps(fuelItems[i], carX, carY)) {
+                fuelItems[i].active = false;
+                fuel += fuelRefill;
+                if (fuel > maxFuel) fuel = maxFuel;
+                bonusScore += 50;
+                score += 50;
+            }
+        }
+
+        if (!gameOver) {
+            float drain = baseFuelDrain;
+            if (upPressed) drain *= 1.5f;
+            else if (downPressed) drain *= 0.6f;
+            if (nitroFrames > 0) drain *= 1.8f;
+            fuel -= drain;
+            if (fuel <= 0.0f) {
+                fuel = 0.0f;
+                outOfFuel = true;
+                gameOver = true;
+            }
+        }
+
         if (invulnerableFrames > 0) invulnerableFrames--;
 
         // Reclaim expired objects rather than keeping every object ever spawned.
@@ -953,9 +1046,14 @@ static void update(int)
             if (!nitroItems[i].active) nitroItems.erase(nitroItems.begin() + i);
             else ++i;
         }
+        for (size_t i = 0; i < fuelItems.size(); ) {
+            if (!fuelItems[i].active) fuelItems.erase(fuelItems.begin() + i);
+            else ++i;
+        }
         obstacleTravel += progress;
         lifeTravel += progress;
         nitroTravel += progress;
+        fuelTravel += progress;
         if (obstacleTravel >= 400.0f) {
             spawnObstacle();
             obstacleTravel = 0.0f;
@@ -967,6 +1065,10 @@ static void update(int)
         if (nitroTravel >= 1800.0f) {
             spawnNitroItem();
             nitroTravel = 0.0f;
+        }
+        if (fuelTravel >= 2600.0f) {
+            spawnFuelItem();
+            fuelTravel = 0.0f;
         }
     }
 
