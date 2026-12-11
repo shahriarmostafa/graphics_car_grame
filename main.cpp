@@ -1139,7 +1139,7 @@ int main(int argc, char **argv)
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
     glutInitWindowSize(WIDTH, HEIGHT);
     glutInitWindowPosition(100, 100);
-    glutCreateWindow("Rural Road Racer");
+    glutCreateWindow("Road Master");
     init();
     glutDisplayFunc(display);
     glutKeyboardFunc(keyboardDown);
